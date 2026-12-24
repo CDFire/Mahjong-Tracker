@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sichuan Mahjong Tab</title>
+<meta name="claude:search" content="A score and debt tracker for Sichuan mahjong (Bloody Rules, xuezhan daodi). Four players log wins on a discard, self-draws, kongs and penalty payments; the page keeps running balances and works out who pays whom to settle up. Ivory and jade mahjong-table look with a hand-by-hand ledger. Also called a mahjong ledger, money tracker or IOU sheet.">
+<style>
+:root{--bg:#f3efe4;--card:#fffdf7;--ink:#1d2a24;--mute:#6a756f;--jade:#1f6b52;--jade-ink:#fff;--red:#b3261e;--line:#d9d2bf;--chip:#ebe5d3}
+@media (prefers-color-scheme:dark){:root{--bg:#10201a;--card:#172b23;--ink:#ece6d4;--mute:#9db0a6;--jade:#5cc39d;--jade-ink:#0c1a15;--red:#ff8a7a;--line:#2c4338;--chip:#213a30}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:16px 14px 56px}
+h2{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:26px 0 8px;font-weight:700}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.num{font-variant-numeric:tabular-nums}
+.pos{color:var(--jade)}.neg{color:var(--red)}
+.empty{color:var(--mute);margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;align-items:center;gap:12px}
+.tile{flex:none;width:46px;height:58px;border-radius:8px;background:var(--card);border:1px solid var(--line);border-bottom:5px solid var(--jade);display:grid;place-items:center;font-size:1.7rem;color:var(--red);font-weight:700;font-family:"Songti SC","Noto Serif SC",serif}
+h1{font-size:1.35rem;margin:0;line-height:1.15}
+#status{font-size:.85rem;color:var(--mute);margin:2px 0 0}
+</style>
+<header>
+  <div class="tile" aria-hidden="true">中</div>
+  <div>
+    <h1>Sichuan Mahjong Tab</h1>
+    <p id="status">Connecting…</p>
+  </div>
+</header>
+
+<style>
+#balances{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bal{background:var(--card);border:1px solid var(--line);border-bottom:4px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.bal b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bal span{font-size:1.6rem;font-weight:700}
+</style>
+<h2>Balances</h2>
+<div id="balances"></div>
+
+<style>
+#settle ul{list-style:none;margin:0;padding:0}
+#settle li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+#settle li:last-child{border-bottom:0}
+#copy{margin-top:10px;background:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.9rem}
+</style>
+<h2>Settle up</h2>
+<div class="card" id="settle"></div>
+
+<style>
+#entry label,.lab{display:block;font-size:.85rem;color:var(--mute);margin:14px 0 6px}
+#entry .lab:first-child{margin-top:0}
+#kind{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:8px 14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--jade);border-color:var(--jade);color:var(--jade-ink);font-weight:600}
+.chip:disabled{opacity:.35;cursor:default}
+.row{display:flex;align-items:center;gap:10px}
+.step{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font-size:1.3rem;line-height:1}
+#fanval{min-width:110px;text-align:center;font-weight:600}
+#amt{width:120px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:1.1rem}
+#summary{margin:14px 0 10px;font-weight:600}
+#add{width:100%;padding:13px;border:0;border-radius:12px;background:var(--jade);color:var(--jade-ink);font-weight:700;font-size:1.05rem}
+#add:disabled{opacity:.5}
+#msg{color:var(--red);font-size:.9rem;margin:8px 0 0;min-height:1.2em}
+.hint{font-size:.82rem;color:var(--mute);margin:6px 0 0}
+</style>
+<section id="entrywrap">
+<h2>Add a payment</h2>
+<div class="card" id="entry">
+  <label for="kind" class="lab">What happened</label>
+  <select id="kind">
+    <option value="discard">Win on a discard (点炮)</option>
+    <option value="zimo">Self-draw win (自摸)</option>
+    <option value="kongD">Kong from a discard (点杠)</option>
+    <option value="kongA">Added kong (巴杠)</option>
+    <option value="kongC">Concealed kong (暗杠)</option>
+    <option value="other">Other payment / penalty</option>
+  </select>
+  <span class="lab">Who gets paid</span>
+  <div class="chips" id="toChips"></div>
+  <span class="lab" id="fromLab">Who pays</span>
+  <div class="chips" id="fromChips"></div>
+  <p class="hint" id="fromHint"></p>
+  <div id="fanRow">
+    <span class="lab">Fan (番)</span>
+    <div class="row">
+      <button type="button" class="step" id="fanDown" aria-label="Fewer fan">−</button>
+      <span id="fanval" class="num"></span>
+      <button type="button" class="step" id="fanUp" aria-label="More fan">+</button>
+    </div>
+  </div>
+  <label for="amt">Amount per payer</label>
+  <input id="amt" type="number" inputmode="decimal" min="0" step="any">
+  <p id="summary"></p>
+  <button type="button" id="add">Add to ledger</button>
+  <p id="msg" role="status"></p>
+</div>
+</section>
+
+<style>
+#ledger ol{list-style:none;margin:0;padding:0}
+#ledger li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+#ledger li:last-child{border-bottom:0}
+#ledger .what{flex:1;min-width:0}
+#ledger small{display:block;color:var(--mute)}
+#ledger .x{flex:none;border:1px solid var(--line);background:none;border-radius:8px;min-width:36px;height:36px;padding:0 8px;color:var(--mute)}
+#ledger .x.sure{color:var(--red);border-color:var(--red)}
+</style>
+<h2>Ledger</h2>
+<div class="card" id="ledger"></div>
+
+<style>
+details{margin-top:26px}
+summary{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);font-weight:700;cursor:pointer;padding:6px 0}
+#set label{display:block;font-size:.85rem;color:var(--mute);margin:12px 0 4px}
+#set input,#set select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btns button{flex:1;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--chip);font-weight:600;white-space:nowrap}
+#clear{color:var(--red)}
+</style>
+<details id="setwrap">
+  <summary>Players &amp; stakes</summary>
+  <div class="card" id="set">
+    <span class="lab" style="margin-top:0;font-size:.85rem;color:var(--mute)">Player names</span>
+    <div class="names">
+      <input id="n0" aria-label="Player 1 name" maxlength="20">
+      <input id="n1" aria-label="Player 2 name" maxlength="20">
+      <input id="n2" aria-label="Player 3 name" maxlength="20">
+      <input id="n3" aria-label="Player 4 name" maxlength="20">
+    </div>
+    <label for="base">Base stake (value of 1 point)</label>
+    <input id="base" type="number" inputmode="decimal" min="0" step="any">
+    <label for="zimo">Self-draw bonus</label>
+    <select id="zimo">
+      <option value="base">+1 base per payer (自摸加底)</option>
+      <option value="fan">+1 fan (自摸加番)</option>
+      <option value="none">None</option>
+    </select>
+    <div class="btns">
+      <button type="button" id="saveSet">Save</button>
+      <button type="button" id="clear">Clear ledger</button>
+    </div>
+    <p class="hint">Wins pay base × 2<sup>fan</sup>. Kongs pay 2× base (from a discard or concealed) or 1× base (added). You can always overwrite the amount before adding.</p>
+  </div>
+</details>
+
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e) e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+};
+const fmt = n => { const r = Math.round(n * 100) / 100; return (Object.is(r, -0) ? 0 : r).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+const signed = n => (n > 0.004 ? '+' : n < -0.004 ? '−' : '') + fmt(Math.abs(n));
+const MULTI = { zimo: 1, kongA: 1, kongC: 1 };
+const WIN = { discard: 1, zimo: 1 };
+const LS = 'scmj.v1';
+
+const DEF = { players: ['Ethan', 'Joy', 'An', 'Cole'], base: 1, zimo: 'base' };
+let config = structuredClone(DEF);
+let entries = [];
+let mode = 'loading';      // loading | shared | local
+let canWrite = true;
+let stale = false;
+let db = null;
+let busy = false, sureDel = null, sureClear = false;
+let form = { kind: 'discard', to: 0, from: [1], fan: 1, amt: null };
+
+/* ---------- data cleaning (shared data is untrusted) ---------- */
+function cleanConfig(c) {
+  const o = structuredClone(DEF);
+  if (c && Array.isArray(c.players)) c.players.slice(0, 4).forEach((p, i) => { const s = String(p ?? '').trim().slice(0, 20); if (s) o.players[i] = s; });
+  if (c && Number.isFinite(+c.base) && +c.base > 0) o.base = +c.base;
+  if (c && ['base', 'fan', 'none'].includes(c.zimo)) o.zimo = c.zimo;
+  return o;
+}
+function cleanEntry(id, d) {
+  if (!d) return null;
+  const to = +d.to, amt = +d.amt;
+  const from = Array.isArray(d.from) ? [...new Set(d.from.map(Number))].filter(i => Number.isInteger(i) && i >= 0 && i < 4 && i !== to) : [];
+  if (!Number.isInteger(to) || to < 0 || to > 3 || !from.length || !(amt > 0) || !Number.isFinite(amt)) return null;
+  const kind = ['discard', 'zimo', 'kongD', 'kongA', 'kongC', 'other'].includes(d.kind) ? d.kind : 'other';
+  return { id: String(id), t: +d.t || 0, kind, to, from, amt, fan: Math.max(0, Math.min(12, +d.fan | 0)) };
+}
+
+/* ---------- maths ---------- */
+function autoAmt() {
+  const b = config.base;
+  if (form.kind === 'discard') return b * 2 ** form.fan;
+  if (form.kind === 'zimo') return config.zimo === 'fan' ? b * 2 ** (form.fan + 1) : b * 2 ** form.fan + (config.zimo === 'base' ? b : 0);
+  if (form.kind === 'kongD' || form.kind === 'kongC') return 2 * b;
+  return b;
+}
+const curAmt = () => form.amt ?? autoAmt();
+function balances() {
+  const b = [0, 0, 0, 0];
+  for (const e of entries) { b[e.to] += e.amt * e.from.length; for (const f of e.from) b[f] -= e.amt; }
+  return b;
+}
+function settlements(bal) {
+  const c = bal.map((v, i) => ({ i, v: Math.round(v * 100) }));
+  const out = [];
+  for (let guard = 0; guard < 12; guard++) {
+    const hi = c.reduce((a, x) => x.v > a.v ? x : a), lo = c.reduce((a, x) => x.v < a.v ? x : a);
+    if (hi.v <= 0 || lo.v >= 0) break;
+    const m = Math.min(hi.v, -lo.v); hi.v -= m; lo.v += m;
+    out.push({ from: lo.i, to: hi.i, amt: m / 100 });
+  }
+  return out;
+}
+const name = i => config.players[i];
+const list = a => a.map(name).join(', ');
+function describe(e) {
+  const f = e.fan + ' fan';
+  switch (e.kind) {
+    case 'discard': return [`${name(e.to)} won off ${name(e.from[0])}`, f];
+    case 'zimo': return [`${name(e.to)} self-drew`, `${f} · ${list(e.from)} pay`];
+    case 'kongD': return [`${name(e.to)} kong off ${name(e.from[0])}`, 'From a discard'];
+    case 'kongA': return [`${name(e.to)} added kong`, `${list(e.from)} pay`];
+    case 'kongC': return [`${name(e.to)} concealed kong`, `${list(e.from)} pay`];
+    default: return [`${list(e.from)} paid ${name(e.to)}`, 'Other payment'];
+  }
+}
+
+/* ---------- rendering ---------- */
+function renderStatus() {
+  const s = mode === 'loading' ? (stale ? 'Can’t reach the shared scores yet — still trying…' : 'Connecting…')
+    : mode === 'local' ? 'Saved on this device only'
+    : (canWrite ? 'Shared scores · updates live for everyone with access' : 'View only · updates live as the scorekeeper adds hands') + (stale ? ' · may be out of date' : '');
+  $('status').textContent = s;
+  const w = mode !== 'loading' && canWrite;
+  $('entrywrap').hidden = !w; $('setwrap').hidden = !w;
+}
+function renderBoard() {
+  const bal = balances();
+  $('balances').replaceChildren(...bal.map((v, i) =>
+    el('div', { class: 'bal' }, el('b', {}, name(i)), el('span', { class: 'num ' + (v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : '') }, signed(v)))));
+  const st = settlements(bal);
+  const box = $('settle');
+  if (!st.length) box.replaceChildren(el('p', { class: 'empty' }, entries.length ? 'Everyone is square.' : 'Nothing owed yet.'));
+  else box.replaceChildren(
+    el('ul', {}, ...st.map(s => el('li', {}, el('span', {}, `${name(s.from)} pays ${name(s.to)}`), el('b', { class: 'num' }, fmt(s.amt))))),
+    el('button', { id: 'copy', type: 'button', onclick: copySummary }, 'Copy summary'));
+  const led = $('ledger');
+  if (!entries.length) { led.replaceChildren(el('p', { class: 'empty' }, 'No payments logged yet.')); return; }
+  const w = mode !== 'loading' && canWrite;
+  led.replaceChildren(el('ol', {}, ...entries.map((e, n) => ({ e, n })).reverse().map(({ e, n }) => {
+    const [a, b] = describe(e);
+    const total = e.amt * e.from.length;
+    const li = el('li', {},
+      el('span', { class: 'what' }, `${n + 1}. ${a}`, el('small', {}, b)),
+      el('b', { class: 'num' }, e.from.length > 1 ? `${fmt(e.amt)} × ${e.from.length}` : fmt(total)));
+    if (w) li.append(el('button', { type: 'button', class: 'x' + (sureDel === e.id ? ' sure' : ''), 'aria-label': 'Delete entry ' + (n + 1), onclick: () => delEntry(e.id) }, sureDel === e.id ? 'Delete?' : '×'));
+    return li;
+  })));
+}
+function fixForm() {
+  form.to = Math.max(0, Math.min(3, form.to | 0));
+  form.from = (form.from || []).filter(i => i !== form.to && i >= 0 && i < 4);
+  if (!MULTI[form.kind]) form.from = form.from.slice(0, 1);
+  if (!form.from.length && !MULTI[form.kind]) form.from = [[0, 1, 2, 3].find(i => i !== form.to)];
+}
+function defaultFrom() { form.from = MULTI[form.kind] ? [0, 1, 2, 3].filter(i => i !== form.to) : []; fixForm(); }
+function renderForm() {
+  fixForm();
+  $('kind').value = form.kind;
+  $('toChips').replaceChildren(...config.players.map((p, i) => el('button', {
+    type: 'button', class: 'chip', 'aria-pressed': String(form.to === i),
+    onclick: () => { const wasAll = MULTI[form.kind]; form.to = i; if (wasAll) defaultFrom(); renderForm(); }
+  }, p)));
+  $('fromChips').replaceChildren(...config.players.map((p, i) => el('button', {
+    type: 'button', class: 'chip', disabled: i === form.to, 'aria-pressed': String(form.from.includes(i)),
+    onclick: () => {
+      if (MULTI[form.kind]) form.from = form.from.includes(i) ? form.from.filter(x => x !== i) : [...form.from, i].sort();
+      else form.from = [i];
+      renderForm();
+    }
+  }, p)));
+  $('fromLab').textContent = MULTI[form.kind] ? 'Who pays (everyone still in)' : 'Who pays';
+  $('fromHint').textContent = MULTI[form.kind] ? 'Untap anyone who has already won this hand.' : '';
+  $('fanRow').hidden = !WIN[form.kind];
+  $('fanval').textContent = `${form.fan} fan · ${2 ** form.fan}×`;
+  if (document.activeElement !== $('amt')) $('amt').value = String(Math.round(curAmt() * 100) / 100);
+  renderSummary();
+}
+function renderSummary() {
+  const a = curAmt(), ok = a > 0 && form.from.length > 0;
+  $('summary').textContent = !form.from.length ? 'Pick who pays.' : !(a > 0) ? 'Enter an amount.'
+    : form.from.length === 1 ? `${name(form.from[0])} pays ${name(form.to)} ${fmt(a)}`
+    : `${list(form.from)} each pay ${name(form.to)} ${fmt(a)} (${fmt(a * form.from.length)} total)`;
+  $('add').disabled = !ok || busy;
+}
+function renderSettings() {
+  const act = document.activeElement;
+  config.players.forEach((p, i) => { if (act !== $('n' + i)) $('n' + i).value = p; });
+  if (act !== $('base')) $('base').value = String(config.base);
+  $('zimo').value = config.zimo;
+}
+function renderAll() { renderStatus(); renderBoard(); renderForm(); }
+function say(t) { $('msg').textContent = t || ''; }
+
+/* ---------- storage ---------- */
+function loadLocal() {
+  try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { config = cleanConfig(d.config); entries = (d.entries || []).map(e => cleanEntry(e.id, e)).filter(Boolean); } } catch {}
+}
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ config, entries })); } catch {} }
+function writeFailed(err) {
+  if (err && err.code === 'invalid_argument') { canWrite = false; renderAll(); }
+  else say(err && err.code === 'quota_exceeded' ? 'The shared ledger is full — clear old hands first.' : 'Couldn’t save just now. Try again.');
+}
+async function addEntry() {
+  const a = Math.round(curAmt() * 100) / 100;
+  if (!(a > 0) || !form.from.length || busy) return;
+  const data = { t: Date.now(), kind: form.kind, to: form.to, from: [...form.from], amt: a, fan: WIN[form.kind] ? form.fan : 0 };
+  say('');
+  if (mode === 'local') { entries.push({ id: data.t.toString(36) + Math.random().toString(36).slice(2, 7), ...data }); saveLocal(); }
+  else {
+    busy = true; renderSummary();
+    try { await db.collection('hands').add(data); } catch (e) { busy = false; writeFailed(e); renderSummary(); return; }
+    busy = false;
+  }
+  form.amt = null; sureDel = null;
+  renderAll();
+}
+async function delEntry(id) {
+  if (sureDel !== id) { sureDel = id; renderBoard(); return; }
+  sureDel = null;
+  if (mode === 'local') { entries = entries.filter(e => e.id !== id); saveLocal(); renderBoard(); }
+  else { try { await db.doc('hands/' + id).delete(); } catch (e) { writeFailed(e); } renderBoard(); }
+}
+async function clearAll() {
+  const b = $('clear');
+  if (!sureClear) { sureClear = true; b.textContent = 'Really clear?'; setTimeout(() => { sureClear = false; b.textContent = 'Clear ledger'; }, 4000); return; }
+  sureClear = false; b.textContent = 'Clear ledger';
+  if (mode === 'local') { entries = []; saveLocal(); renderAll(); return; }
+  b.disabled = true;
+  try { for (const e of [...entries]) await db.doc('hands/' + e.id).delete(); } catch (e) { writeFailed(e); }
+  b.disabled = false;
+}
+async function saveSettings() {
+  const next = cleanConfig({ players: [0, 1, 2, 3].map(i => $('n' + i).value), base: $('base').value, zimo: $('zimo').value });
+  if (mode === 'local') { config = next; saveLocal(); }
+  else { try { await db.doc('game/config').set(next); config = next; } catch (e) { writeFailed(e); return; } }
+  form.amt = null;
+  const b = $('saveSet'); b.textContent = 'Saved ✓'; setTimeout(() => b.textContent = 'Save', 1500);
+  renderSettings(); renderAll();
+}
+function copySummary() {
+  const st = settlements(balances());
+  const text = 'Mahjong settle-up:\n' + st.map(s => `${name(s.from)} pays ${name(s.to)} ${fmt(s.amt)}`).join('\n');
+  const b = $('copy');
+  navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied ✓'; }, () => { b.textContent = 'Couldn’t copy'; });
+}
+
+/* ---------- events ---------- */
+$('kind').addEventListener('change', e => { form.kind = e.target.value; form.amt = null; defaultFrom(); renderForm(); });
+$('fanDown').addEventListener('click', () => { form.fan = Math.max(0, form.fan - 1); form.amt = null; renderForm(); });
+$('fanUp').addEventListener('click', () => { form.fan = Math.min(8, form.fan + 1); form.amt = null; renderForm(); });
+$('amt').addEventListener('input', e => { const v = parseFloat(e.target.value); form.amt = Number.isFinite(v) ? v : 0; renderSummary(); });
+$('add').addEventListener('click', addEntry);
+$('saveSet').addEventListener('click', saveSettings);
+$('clear').addEventListener('click', clearAll);
+
+/* ---------- boot ---------- */
+function goLocal() { mode = 'local'; canWrite = true; stale = false; loadLocal(); renderSettings(); renderAll(); }
+async function connect() {
+  let ns = null;
+  try { ns = await Promise.race([window.claude?.use ? window.claude.use('db') : null, new Promise(r => setTimeout(() => r(undefined), 12000))]); } catch {}
+  if (ns === undefined) { // slow answer: work locally, switch over if the shared store turns up empty-handed later
+    goLocal();
+    try { ns = await window.claude.use('db'); } catch { ns = null; }
+    if (!ns || entries.length) return;
+  }
+  if (!ns) { goLocal(); return; }
+  db = ns; mode = 'loading'; renderStatus();
+  const timer = setTimeout(() => { stale = true; renderStatus(); }, 10000);
+  const live = snap => { if (!snap.metadata.fromCache) { clearTimeout(timer); stale = false; } if (mode === 'loading') mode = 'shared'; };
+  const dead = () => { clearTimeout(timer); stale = true; if (mode === 'loading') mode = 'shared'; canWrite = false; renderAll(); };
+  db.collection('hands').onSnapshot(snap => {
+    live(snap);
+    entries = snap.docs.map(d => cleanEntry(d.id, d.data())).filter(Boolean).sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    renderStatus(); renderBoard();
+  }, dead);
+  db.doc('game/config').onSnapshot(snap => {
+    live(snap);
+    config = cleanConfig(snap.exists ? snap.data() : null);
+    renderSettings(); renderAll();
+  }, dead);
+  try {
+    const user = await window.claude.use('user');
+    const ok = user ? await user.can('data.write') : null;
+    if (ok === false) { canWrite = false; renderAll(); }
+  } catch {}
+}
+function start(saved) {
+  if (saved && saved.form && typeof saved.form === 'object') form = { ...form, ...saved.form, from: Array.isArray(saved.form.from) ? saved.form.from : form.from };
+  if (!(form.kind in { discard: 1, zimo: 1, kongD: 1, kongA: 1, kongC: 1, other: 1 })) form.kind = 'discard';
+  form.fan = Math.max(0, Math.min(8, form.fan | 0));
+  renderSettings(); renderAll();
+  connect();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ form }));
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+</script>
+</body>
+</html>
